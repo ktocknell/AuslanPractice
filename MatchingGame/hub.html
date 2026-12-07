@@ -39,6 +39,9 @@
     <div class="topic-item" data-topic="emotions">
       <img src="assets/topics/emotions.png" alt="Clothing">
     </div>
+    <div class="topic-item" data-topic="christmas">
+      <img src="assets/topics/christmas.png" alt="Christmas">
+    </div>
   </div>
 
   <script>
@@ -85,6 +88,9 @@
             break;
           case 'emotions':
             window.location.href = 'emotion.html';
+            break;
+          case 'christmas':
+            window.location.href = 'christmas.html';
             break;
           default:
             alert(`${topic.charAt(0).toUpperCase() + topic.slice(1)} is coming soon!`);
