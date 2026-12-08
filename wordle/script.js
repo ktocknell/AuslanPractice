@@ -158,14 +158,12 @@ function checkGuess() {
 
 // ========================= Finish Button =========================
 
-function finishButtonHandler() {
+async function finishButtonHandler() {
   paused = true;
 
-  if (guessesList.length > 0) {
-    submitWordleResult(correctWord, guessesList);
+  if (await submitWordleResult(correctWord, guessesList)) {
+    window.location.href = "../index.html";
   }
-
-  window.location.href = "../index.html";
 }
 
 // ========================= Pause Modal =========================
@@ -186,7 +184,11 @@ function showPauseModal() {
     endModal.style.display = "none";
   };
 
-  document.getElementById("again-btn").onclick = () => location.reload();
+document.getElementById("again-btn").onclick = async () => {
+  if (await submitWordleResult(correctWord, guessesList)) {
+    location.reload();
+  }
+};
   document.getElementById("finish-btn").onclick = () => {
     endModal.style.display = "none";
     finishButtonHandler();
@@ -231,8 +233,17 @@ function showEndModal(success) {
     </div>
   `;
 
-  document.getElementById("again-btn").onclick = () => location.reload();
-  document.getElementById("menu-btn").onclick = () => window.location.href = "../index.html";
+document.getElementById("again-btn").onclick = async () => {
+  if (await submitWordleResult(correctWord, guessesList)) {
+    location.reload();
+  }
+};
+
+document.getElementById("menu-btn").onclick = async () => {
+  if (await submitWordleResult(correctWord, guessesList)) {
+    window.location.href = "../index.html";
+  }
+};
 
   endModal.style.display = "flex";
 }
@@ -371,16 +382,50 @@ function showInvalidWordMessage(word) {
 
 // ========================= Form Submission =========================
 
-function submitWordleResult(targetWord, guessesArray) {
-  const formData = new FormData();
-  formData.append("entry.1997091015", studentName);
-  formData.append("entry.1671097169", studentClass);
-  formData.append("entry.884909677", targetWord);
-  formData.append("entry.1040569311", guessesArray.join(", "));
-  formData.append("entry.1916112455", guessesArray.length);
-  formData.append("entry.1856222712", new Date().toLocaleString("en-AU",{timeZone:"Australia/Melbourne"}));
+const wordleStartTime = Date.now();
+const wordleAttemptId = crypto.randomUUID();
 
-  fetch("https://docs.google.com/forms/d/e/1FAIpQLSdrm9k5H4JSyqI8COPHubPXeHLTKMrsQTMeV_uCmSZwn3o_kA/formResponse",{
-    method:"POST",mode:"no-cors",body:formData
-  }).then(()=>console.log("✅ Form submitted")).catch(err=>console.error(err));
+let wordleSubmission = null;
+
+function submitWordleResult(targetWord, guessesArray) {
+
+  if (!guessesArray.length) return Promise.resolve(true);
+
+  if (wordleSubmission) return wordleSubmission;
+
+  const success = guessesArray.includes(targetWord);
+
+  wordleSubmission = window.AuslanSubmission.submit({
+    attemptId: wordleAttemptId,
+    studentName: studentName,
+    studentClass: studentClass,
+    game: "Wordle",
+    topic: "Fingerspelling",
+    score: success ? 100 : 0,
+    correct: success ? 1 : 0,
+    incorrect: guessesArray.length - (success ? 1 : 0),
+    elapsedSeconds: Math.floor((Date.now() - wordleStartTime) / 1000),
+    status: success || guessesArray.length >= maxAttempts
+      ? "completed"
+      : "finished",
+    highestLevel: 0,
+    details: [
+      {
+        targetWord: targetWord,
+        guesses: [...guessesArray],
+        attempts: guessesArray.length,
+        solved: success
+      }
+    ]
+  }).then(() => {
+    console.log("Results confirmed");
+    return true;
+  }).catch(error => {
+    console.error(error);
+    wordleSubmission = null;
+    alert("Results could not be confirmed. Please try again.");
+    return false;
+  });
+
+  return wordleSubmission;
 }
