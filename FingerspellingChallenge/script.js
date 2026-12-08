@@ -374,6 +374,8 @@ function nextWord() {
 // -------------------------
 function startGame() {
   if (!wordBankLoaded) return setTimeout(startGame, 200);
+  fingerspellingAttemptId = crypto.randomUUID();
+  fingerspellingSubmission = null;
 
   document.getElementById("signin-screen").style.display = "none";
   document.getElementById("leaderboards").style.display = "none";
@@ -434,14 +436,26 @@ function pauseGame() {
   showPauseModal(elapsed, percentage);
 }
 
-function finishEarly() {
-  const elapsed = Math.floor((Date.now() - startTimestamp) / 1000);
+async function finishEarly() {
+
+  isPaused = true;
+  clearInterval(timer);
+  clearLetters();
+  countdownVideo?.pause();
+
+  const elapsed = Math.floor(
+    (Date.now() - startTimestamp) / 1000
+  );
 
   const result = updateLeaderboard(elapsed);
 
-  submitToGoogle(score, elapsed, true);
+  const submitted = await submitToGoogle(score, elapsed, true);
+
+  if (!submitted) return false;
 
   showFinishModal(result, true);
+
+  return true;
 }
 
 function showPauseModal(elapsed, percentage) {
@@ -477,9 +491,7 @@ function endGame() {
   try {
     const result = updateLeaderboard(elapsed);
 
-    if (result.newTop10 || result.newPersonal) {
-      submitToGoogle(score, elapsed);
-    }
+  submitToGoogle(score, elapsed);
 
     showFinishModal(result);
 
@@ -569,60 +581,57 @@ function updateLeaderboard(elapsed) {
   return { newTop10, newPersonal, elapsed };
 }
 
-// -------------------------
-// Google Form Submit (BACKGROUND)
-// -------------------------
+let fingerspellingAttemptId = crypto.randomUUID();
+let fingerspellingSubmission = null;
+
 function submitToGoogle(scoreValue, timeValue, finishedEarly = false) {
 
-  const correctList = Array.from(guessedWords).sort().join(", ");
-  const incorrectList = incorrectWords.sort().join(", ");
+  if (fingerspellingSubmission) {
+    return fingerspellingSubmission;
+  }
 
   const totalAttempts = correctWords + incorrectWords.length;
 
   const percentage = totalAttempts > 0
     ? Math.round((correctWords / totalAttempts) * 100)
-    : 100;
+    : 0;
 
-  const speedSetting = speedSlider.value;
-
-  let rank = "";
-
-  if (gameMode === "timed") {
-    const board = leaderboard.timed[wordLength]?.top10 || [];
-    const pos = board.findIndex(e => e.name === studentName && e.score === score);
-    if (pos !== -1) rank = pos + 1;
-  } else {
-    const board = leaderboard.levelup.top10 || [];
-    const pos = board.findIndex(e => e.name === studentName && e.time === timeValue);
-    if (pos !== -1) rank = pos + 1;
-  }
-
-  const formURL = "https://docs.google.com/forms/d/e/1FAIpQLSfOFWu8FcUR3bOwg0mo_3Kb2O7p4m0TLvfUpZjx0zdzqKac4Q/formResponse";
-
-  const params = new URLSearchParams({
-    "entry.423692452": studentName,
-    "entry.1307864012": studentClass,
-    "entry.468778567": gameMode === "timed"
-      ? `timed (${wordLength})${finishedEarly ? " - early finish" : ""}`
-      : `level up${finishedEarly ? " - early finish" : ""}`,
-    "entry.1083699348": scoreValue,
-    "entry.1584601141": percentage,
-    "entry.1220441930": timeValue,
-    "entry.746947164": correctList,
-    "entry.1534005804": incorrectList,
-    "entry.1974555000": speedSetting,
-    "entry.669299007": rank
+  fingerspellingSubmission = window.AuslanSubmission.submit({
+    attemptId: fingerspellingAttemptId,
+    studentName: studentName,
+    studentClass: studentClass,
+    game: "Fingerspelling Challenge",
+    topic: gameMode === "timed"
+      ? `Timed - ${wordLength} letters`
+      : "Level Up",
+    score: percentage,
+    correct: correctWords,
+    incorrect: incorrectWords.length,
+    elapsedSeconds: timeValue,
+    status: finishedEarly ? "finished" : "completed",
+    highestLevel: wordLength,
+    details: [
+      {
+        points: scoreValue,
+        mode: gameMode,
+        wordLength: wordLength,
+        speed: speedSlider.value,
+        correctWords: Array.from(guessedWords),
+        incorrectWords: [...incorrectWords]
+      }
+    ]
+  }).then(() => {
+    console.log("Results confirmed");
+    return true;
+  }).catch(error => {
+    console.error(error);
+    fingerspellingSubmission = null;
+    alert("Results could not be confirmed. Please try again.");
+    return false;
   });
 
-  fetch(formURL, {
-    method: "POST",
-    mode: "no-cors",
-    body: params
-  });
-
-  console.log("✅ Sent to Google Form");
+  return fingerspellingSubmission;
 }
-
 
 // -------------------------
 // LOCAL Leaderboard Render
@@ -770,17 +779,21 @@ lengthOptions.forEach(opt =>
 
 stopButton.onclick = pauseGame;
 
-againButtonModal.onclick = () => {
+againButtonModal.onclick = async () => {
+
+  if (startTimestamp && (correctWords || incorrectWords.length || fingerspellingSubmission)) {
+    if (!await finishEarly()) return;
+  }
+
   isPaused = false;
   endModal.style.display = "none";
   startGame();
 };
 
-finishButton.onclick = () => {
-  finishEarly();
-  setTimeout(() => {
+finishButton.onclick = async () => {
+  if (await finishEarly()) {
     window.location.href = "./index.html";
-  }, 1000);
+  }
 };
 
 continueBtn.onclick = () => {
@@ -798,12 +811,11 @@ continueBtn.onclick = () => {
   showLetterByLetter(currentWord);
 };
 
-menuButton.addEventListener("click", () => {
-  finishEarly();
-  setTimeout(() => {
+menuButton.onclick = async () => {
+  if (await finishEarly()) {
     window.location.href = "../index.html";
-   }, 1000);
-});
+  }
+};
 
 againButton.addEventListener("click", () => {
   if (isPaused) return;
