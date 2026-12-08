@@ -409,7 +409,7 @@ async function endGame({
         correct: correctAnswers,
         incorrect: Math.max(0, totalClicks - correctAnswers),
         elapsedSeconds: 0,
-        status: wasCompleted ? "completed" : "finished",
+        status: wasCompleted ? "Completed" : "Partial",
         highestLevel: level,
         details: [
           {
