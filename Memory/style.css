@@ -416,7 +416,34 @@ body:has(#game-board) #stop-btn {
   }
 }
 
+/* ===================
+   AUTO-FIT MEMORY BOARD TO SCREEN
+   ===================
+*/
 
+body:has(#game-board) #header {
+   padding: 6px 16px;
+}
+
+body:has(#game-board) #stop-btn {
+   width: 55px;
+   height: 55px;
+}
+
+#game-board {
+   width: 95vw;
+   max-width: 1000px;
+   margin: 6px auto;
+   gap: 6px;
+   grid-auto-rows: minmax(0, 1fr);
+}
+
+#game-board .card {
+   aspect-ratio: auto;
+   width: 100%;
+   height: min(19vh, 190px);
+   min-width: 0;
+}
 
 #game-board .card-front,
 #game-board .card-back {
