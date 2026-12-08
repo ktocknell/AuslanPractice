@@ -376,9 +376,11 @@ async function endGame({
     continueBtn.style.display = "none";
   }
 
-  if (endModal && showModal) {
-    endModal.style.display = "flex";
-  }
+if (endModal) {
+  endModal.style.display = redirectAfter
+    ? "none"
+    : showModal ? "flex" : "none";
+}
 
   if (wasCompleted) {
     const old = document.getElementById("clap-gif");
@@ -457,8 +459,20 @@ if (continueBtn) continueBtn.addEventListener("click", () => {
   resumeGame(); // balloons keep floating
 });
 
-if (finishBtn) finishBtn.addEventListener("click", () => {
-  endGame({ completed: false, showModal: false, redirectAfter: true });
+if (finishBtn) finishBtn.addEventListener("click", async () => {
+
+  finishBtn.disabled = true;
+
+  const saved = await endGame({
+    completed: gameCompleted,
+    showModal: false,
+    redirectAfter: true
+  });
+
+  if (!saved) {
+    finishBtn.disabled = false;
+    endModal.style.display = "flex";
+  }
 });
 
 if (againBtn) againBtn.addEventListener("click", async () => {
