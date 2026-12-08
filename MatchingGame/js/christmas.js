@@ -306,19 +306,24 @@ document.addEventListener("DOMContentLoaded", function () {
           if (currentPage < info.pages) {
             saveProgress();
             setTimeout(loadPage, 700);
-          } else {
+          } 
+          else {
             // finished level
             currentLevel++;
             currentPage = 0;
             saveProgress();
             if (currentLevel >= levelDefinitions.length) {
-              // done all levels
+               // Automatically submit completed game
               gameEnded = true;
+              pauseTimer();
               saveProgress();
-              try { await submitGoogleForm(); } catch (err) { console.warn("Final submit failed:", err); }
-              showEndMenuModal(); // show modal with clap and buttons
-            } else {
-              setTimeout(loadPage, 700);
+
+              await submitGoogleForm();
+
+              showEndMenuModal();
+          } 
+          else {
+            setTimeout(loadPage, 700);
             }
           }
         })();
@@ -526,93 +531,86 @@ document.addEventListener("DOMContentLoaded", function () {
     updateScoreDisplay();
   }
 
-async function submitGoogleForm() {
 
-  return new Promise((resolve) => {
+  // ==========================================
+  // SHARED AUSLAN RESULTS SUBMISSION
+  // ==========================================
 
-    // ----- 1. Ensure iframe exists BEFORE creating form -----
-    let iframe = document.querySelector("iframe[name='hidden_iframe']");
-    if (!iframe) {
-      iframe = document.createElement("iframe");
-      iframe.name = "hidden_iframe";
-      iframe.style.display = "none";
-      document.body.appendChild(iframe);
-    }
+  let submittedAttempts = new Set();
+  let pendingSubmission = null;
 
-    // ----- 2. Build form -----
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "https://docs.google.com/forms/d/e/1FAIpQLSelMV1jAUSR2aiKKvbOHj6st2_JWMH-6LA9D9FWiAdNVQd1wQ/formResponse";
-    form.target = "hidden_iframe";
-    form.style.display = "none";
+  async function submitGoogleForm() {
 
-    // ----- 3. Score + time calculations -----
-    let totalCorrect = 0, totalAttempts = 0;
-    for (let i = 0; i < levels.length; i++) {
-      totalCorrect += levelAttempts[i].correct.size;
-      totalAttempts += levelAttempts[i].correct.size + levelAttempts[i].incorrect.length;
-    }
+    const correct = getTotalCorrect();
+    const incorrect = getTotalIncorrect();
 
-    const percent = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
+    // Do not submit an empty game.
+    if (correct + incorrect === 0) return true;
 
-    const timeTaken = Math.round((Date.now() - startTime) / 1000);
-    const minutes = Math.floor(timeTaken / 60);
-    const seconds = timeTaken % 60;
-    const formattedTime = `${minutes} mins ${seconds} sec`;
+    const attemptId =
+      "christmas-" + startTime;
 
-    let highestLevel = 0;
-    for (let i = 0; i < levels.length; i++) {
-      if (levelAttempts[i].correct.size > 0 || levelAttempts[i].incorrect.length > 0) {
-        highestLevel = i + 1;
+    // Prevent duplicate submissions.
+    if (submittedAttempts.has(attemptId)) return true;
+    if (pendingSubmission) return pendingSubmission;
+
+    pendingSubmission = (async () => {
+
+      try {
+
+        await window.AuslanSubmission.submit({
+
+          attemptId: attemptId,
+          studentName: studentName,
+          studentClass: studentClass,
+
+          game: "Matching",
+          topic: "Christmas",
+
+          score: Math.round(
+            correct / (correct + incorrect) * 100
+          ),
+
+          correct: correct,
+          incorrect: incorrect,
+
+          elapsedSeconds: elapsedTime,
+          highestLevel: 1,
+
+          status: gameEnded
+            ? "Completed"
+            : "Partial",
+
+          details: levelAttempts.map((level, i) => ({
+            level: i + 1,
+            correct: Array.from(level.correct).sort(),
+            incorrect: [...level.incorrect]
+          }))
+
+        });
+
+        submittedAttempts.add(attemptId);
+        console.log("Christmas results confirmed");
+        return true;
+
+      } catch (error) {
+
+        console.error("Submission failed:", error);
+        alert("Results could not be confirmed. Please try again.");
+        return false;
+
       }
+
+    })();
+
+    try {
+      return await pendingSubmission;
+    } finally {
+      pendingSubmission = null;
     }
 
-    // ----- 4. Base entries -----
-    const entries = {
-      "entry.1387461004": studentName,
-      "entry.1309291707": studentClass,
-      "entry.477642881": "Food",
-      "entry.1996137354": `${percent}%`,
-      "entry.1374858042": formattedTime,
-      "entry.750436458": highestLevel
-    };
+  }
 
-    // ----- 5. Per-level -----
-    const formEntryIDs = {
-      correct: [
-        "entry.1897227570","entry.1116300030","entry.187975538",
-        "entry.1880514176","entry.497882042","entry.1591755601"
-      ],
-      incorrect: [
-        "entry.1249394203","entry.1551220511","entry.903633326",
-        "entry.856597282","entry.552536101","entry.922308538"
-      ]
-    };
-
-    for (let i = 0; i < 6; i++) {
-      entries[formEntryIDs.correct[i]] = Array.from(levelAttempts[i].correct).sort().join(", ");
-      entries[formEntryIDs.incorrect[i]] = levelAttempts[i].incorrect.sort().map(w => `*${w}*`).join(", ");
-    }
-
-    // ----- 6. Build inputs -----
-    for (const key in entries) {
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = key;
-      input.value = entries[key];
-      form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-
-    // ----- 7. Delay ensures stable submission -----
-    setTimeout(() => {
-      form.submit();
-      resolve();   // Always resolve so game continues normally
-    }, 50);
-
-  });
-}
 
   // ----------------------------
   // End game / show modal with clap and buttons
@@ -633,11 +631,6 @@ async function submitGoogleForm() {
     gameEnded = true;
     pauseTimer();
     saveProgress();
-    try {
-      await submitGoogleForm();
-    } catch (err) {
-      console.warn("Final submit failed:", err);
-    }
     showEndMenuModal();
   }
 
@@ -712,7 +705,8 @@ async function submitGoogleForm() {
     againImg.style.cursor = "pointer";
     againImg.addEventListener("click", async () => {
       // submit current results, then clear save and restart
-      try { await submitGoogleForm(); } catch (err) { console.warn("Submit failed:", err); }
+     if (pendingSubmission) return;
+     if (!(await submitGoogleForm())) return;
       clearProgress(false); // remove save, keep student info
       // reset attempts
       for (let i = 0; i < levelAttempts.length; i++) levelAttempts[i] = { correct: new Set(), incorrect: [] };
@@ -732,11 +726,8 @@ finishImg.style.width = "120px";
 finishImg.style.height = "120px";
 finishImg.style.cursor = "pointer";
 finishImg.addEventListener("click", async () => {
-  try {
-    await submitGoogleForm();
-  } catch (err) {
-    console.warn("Submit failed:", err);
-  }
+ if (pendingSubmission) return;
+ if (!(await submitGoogleForm())) return;
   clearProgress(); // keep student name/class
   window.location.href = "../index.html";
 });
@@ -794,7 +785,8 @@ buttons.appendChild(finishImg);
   if (againBtn) {
     againBtn.addEventListener("click", async () => {
       // Submit results, clear save (but keep student info), restart game
-      try { await submitGoogleForm(); } catch (err) { console.warn("Submit failed:", err); }
+     if (pendingSubmission) return;
+     if (!(await submitGoogleForm())) return;
       clearProgress(false);
       // reset attempts
       for (let i = 0; i < levelAttempts.length; i++) levelAttempts[i] = { correct: new Set(), incorrect: [] };
@@ -809,7 +801,8 @@ buttons.appendChild(finishImg);
   if (finishBtn) {
     finishBtn.addEventListener("click", async () => {
       // Submit final, clear save (keeping student info), show clap and go to hub
-      try { await submitGoogleForm(); } catch (err) { console.warn("Submit failed:", err); }
+    if (pendingSubmission) return;
+    if (!(await submitGoogleForm())) return;
       clearProgress(false);
       // show clap GIF briefly
       const big = document.createElement("img");
