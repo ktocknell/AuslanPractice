@@ -608,7 +608,7 @@ function submitToGoogle(scoreValue, timeValue, finishedEarly = false) {
     correct: correctWords,
     incorrect: incorrectWords.length,
     elapsedSeconds: timeValue,
-    status: finishedEarly ? "finished" : "completed",
+    status: finishedEarly ? "Partial" : "Completed",
     highestLevel: wordLength,
     details: [
       {
