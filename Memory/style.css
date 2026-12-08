@@ -275,3 +275,144 @@ h2 {
     width: 95vw;
   }
 }
+
+
+/* ==========================================
+   MEMORY MATCH - CARD AND LAYOUT FIXES
+   ========================================== */
+
+#game-board .card {
+  position: relative;
+  min-width: 0;
+  perspective: 800px;
+}
+
+#game-board .card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  transform-style: preserve-3d;
+  transition: transform 0.45s ease;
+}
+
+#game-board .card-front,
+#game-board .card-back {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 6px;
+  box-sizing: border-box;
+  object-fit: contain;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+#game-board .card-front {
+  transform: rotateY(180deg);
+}
+
+#game-board .card-back {
+  transform: rotateY(0deg);
+}
+
+#game-board .card.flipped .card-inner {
+  transform: rotateY(180deg);
+}
+
+/* Header and timer */
+
+body:has(#game-board) #header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 12px 20px;
+}
+
+body:has(#game-board) #student-info {
+  position: static;
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+
+#timer {
+  font-size: 22px;
+  font-weight: bold;
+  text-align: center;
+}
+
+body:has(#game-board) #stop-btn {
+  position: static;
+  width: 75px;
+  height: 75px;
+  padding: 0;
+}
+
+#stop-btn img {
+  width: 100%;
+  height: 100%;
+}
+
+/* End menu buttons */
+
+#end-modal-content {
+  width: min(90vw, 550px);
+  min-width: 0;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+#end-modal-content button {
+  background: transparent;
+  padding: 5px;
+  margin: 8px;
+  vertical-align: middle;
+}
+
+#end-modal-content button img {
+  width: clamp(65px, 15vw, 110px);
+  height: 100px;
+  object-fit: contain;
+}
+
+#end-modal-content button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.difficulty-content {
+  width: min(90vw, 550px);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.difficulty-options {
+  gap: 12px;
+}
+
+.difficulty-options img {
+  width: 29%;
+  max-width: 130px;
+  object-fit: contain;
+}
+
+@media (max-width: 600px) {
+  #timer {
+    font-size: 16px;
+  }
+
+  body:has(#game-board) #student-info {
+    font-size: 13px;
+    padding: 8px;
+  }
+
+  body:has(#game-board) #stop-btn {
+    width: 55px;
+    height: 55px;
+  }
+}
+
