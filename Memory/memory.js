@@ -73,6 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
     alphabet: ["a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w","x","y","z"],
     animals: ["cat","dog","cow","horse","bird","fish","duck","pig","sheep","lion","bear","frog","snake","mouse","rabbit","tiger","goat","ant","bee","owl"],
     colours: ["red","blue","green","yellow","orange","purple","pink","brown","black","white"],
+    christmas: ["candycane","stocking","elf","present","reindeer","santa","sleigh","snowman","star","tree"],
     food: ["apple","banana","blueberry","cherry","grape","orange","pear","pineapple","raspberry","strawberry","watermelon","fruit","carrot","corn","cucumber","lettuce","mushroom","onion","peas","beans","potato","pumpkin","tomato","vegetables"],
     transport: ["car","bus","train","plane","boat","bike","truck","helicopter","scooter","tram"],
     clothing: ["hat","shirt","short","thong","bathers","skirt","jumper","pants","shoes","socks","jacket","umbrella","scarf","beanie","gloves","clothes","dress"],
