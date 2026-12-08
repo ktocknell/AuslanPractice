@@ -341,7 +341,7 @@ document.addEventListener("DOMContentLoaded", () => {
     front.alt = "";
 
 if (tile.type === "sign") {
-    const signFile = ["colours", "animals"].includes(topic)
+    const signFile = ["colours", "animals","alphabet"].includes(topic)
         ? `sign-${tile.word}.png`
         : `${tile.word}-sign.png`;
 
