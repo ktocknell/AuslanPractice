@@ -1,4 +1,3 @@
-// script.js - corrected startup + pause/resume + submission
 
 (() => {
   // --- Login / UI references (outside DOMContentLoaded for immediate check) ---
@@ -50,14 +49,18 @@
     let consecutiveIncorrect = 0;
     let gamePaused = false;
     let gameCompleted = false;
+    let attemptId = crypto.randomUUID();
+    let pendingSubmission = null;
+    let resultsSubmitted = false;
 
     const colours = ["green","red","orange","yellow","purple","pink","blue","brown","black","white"];
 
     // Persistence
     const SAVE_KEY = "bp_game_state_v1";
     function saveState() {
+      if (gameCompleted || resultsSubmitted) return;
       const state = {
-        score, totalClicks, correctAnswers, correctAnswersList, incorrectAnswersList,
+        attemptId, score, totalClicks, correctAnswers, correctAnswersList, incorrectAnswersList,
         level, targetColour, targetNumber, collectedCount, floatSpeed, gameCompleted
       };
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch(e){}
@@ -67,6 +70,11 @@
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return false;
         const s = JSON.parse(raw);
+        if (s.gameCompleted) {
+          clearSavedState();
+          return false;
+        }
+        attemptId = s.attemptId || crypto.randomUUID();
         score = s.score || 0;
         totalClicks = s.totalClicks || 0;
         correctAnswers = s.correctAnswers || 0;
@@ -344,80 +352,95 @@ function resumeGame() {
       setTimeout(()=>warning.remove(), 1400);
     }
 
-    // --- End game & submit (options)
-// --- End game & submit (options)
-function endGame({ completed=false, showModal=true, redirectAfter=false } = {}) {
+async function endGame({
+  completed = false,
+  showModal = true,
+  redirectAfter = false
+} = {}) {
+
   pauseGame();
-  clearBalloons(); // only clears at *end* of game
+  clearBalloons();
 
-  const percentage = totalClicks > 0 ? Math.round((correctAnswers/totalClicks)*100) : 0;
-  const correctList = [...correctAnswersList].sort().join(", ");
-  const incorrectList = [...incorrectAnswersList].sort().join(", ");
+  const wasCompleted = completed || gameCompleted;
 
-  if (scoreDisplayModal) scoreDisplayModal.textContent = `Score: ${score} (${percentage}%)`;
+  const percentage = totalClicks > 0
+    ? Math.round((correctAnswers / totalClicks) * 100)
+    : 0;
 
-  if (completed) {
-    // add clap gif in modal (remove previous)
+  if (scoreDisplayModal) {
+    scoreDisplayModal.textContent =
+      `Score: ${score} (${percentage}%)`;
+  }
+
+  if (continueBtn) {
+    continueBtn.style.display = "none";
+  }
+
+  if (endModal && showModal) {
+    endModal.style.display = "flex";
+  }
+
+  if (wasCompleted) {
     const old = document.getElementById("clap-gif");
     if (old) old.remove();
-    if (endModal) {
-      const gif = document.createElement("img");
-      gif.id = "clap-gif";
-      gif.src = clapGifSrc;
-      gif.alt = "Congratulations!";
-      gif.style.width = "220px";
-      gif.style.display = "block";
-      gif.style.margin = "8px auto";
-      endModal.prepend(gif);
+
+    const gif = document.createElement("img");
+    gif.id = "clap-gif";
+    gif.src = clapGifSrc;
+    gif.alt = "Congratulations!";
+    gif.style.width = "220px";
+    gif.style.display = "block";
+    gif.style.margin = "8px auto";
+
+    if (endModal) endModal.prepend(gif);
+  }
+
+  if (!resultsSubmitted) {
+
+    if (!pendingSubmission) {
+
+      pendingSubmission = window.AuslanSubmission.submit({
+        attemptId: attemptId,
+        studentName: studentName,
+        studentClass: studentClass,
+        game: "Balloon Pop",
+        topic: "Colours and Numbers",
+        score: percentage,
+        correct: correctAnswers,
+        incorrect: Math.max(0, totalClicks - correctAnswers),
+        elapsedSeconds: 0,
+        status: wasCompleted ? "completed" : "finished",
+        highestLevel: level,
+        details: [
+          {
+            points: score,
+            totalClicks: totalClicks,
+            correctAnswers: [...correctAnswersList],
+            incorrectAnswers: [...incorrectAnswersList]
+          }
+        ]
+      });
+    }
+
+    try {
+      await pendingSubmission;
+      resultsSubmitted = true;
+    } catch (error) {
+      pendingSubmission = null;
+      console.error(error);
+      alert("Results could not be confirmed. Press Finish to try again.");
+      return false;
     }
   }
 
-  // silent Google Form submit
-  const form = document.createElement("form");
-  form.action = "https://docs.google.com/forms/d/e/1FAIpQLSeHCxQ4czHbx1Gdv649vlr5-Dz9-4DQu5M5OcIfC46WlL-6Qw/formResponse";
-  form.method = "POST";
-  form.target = "hidden_iframe";
-  form.style.display = "none";
-
-  const entries = {
-    "entry.1609572894": studentName,
-    "entry.1168342531": studentClass,
-    "entry.91913727": score,
-    "entry.63569940": totalClicks,
-    "entry.1746910343": correctList,
-    "entry.1748975026": incorrectList
-  };
-
-  for (let k in entries) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = k;
-    input.value = entries[k];
-    form.appendChild(input);
-  }
-
-  const iframe = document.createElement("iframe");
-  iframe.name = "hidden_iframe";
-  iframe.style.display = "none";
-  document.body.appendChild(iframe);
-  document.body.appendChild(form);
-  form.submit();
-
-  // show modal
-  if (endModal) {
-    if (completed && continueBtn) continueBtn.style.display = "none";
-    else if (continueBtn) continueBtn.style.display = "inline-block";
-    if (showModal) endModal.style.display = "flex";
-  }
+  gameCompleted = true;
+  clearSavedState();
 
   if (redirectAfter) {
-    setTimeout(()=> {
-      clearSavedState();
-      window.location.href = "../index.html";
-    }, 600);
-  } else {
-    saveState();
+    window.location.href = "../index.html";
   }
+
+  return true;
 }
 
 // --- UI button handlers ---
@@ -438,7 +461,23 @@ if (finishBtn) finishBtn.addEventListener("click", () => {
   endGame({ completed: false, showModal: false, redirectAfter: true });
 });
 
-if (againBtn) againBtn.addEventListener("click", () => {
+if (againBtn) againBtn.addEventListener("click", async () => {
+
+  if (totalClicks > 0 || pendingSubmission) {
+    const saved = await endGame({
+      completed: gameCompleted,
+      showModal: false,
+      redirectAfter: false
+    });
+
+    if (!saved) return;
+  }
+
+  attemptId = crypto.randomUUID();
+  resultsSubmitted = false;
+  pendingSubmission = null;
+
+  document.getElementById("clap-gif")?.remove();
   if (endModal) endModal.style.display = "none";
   pauseGame();
   clearBalloons();
