@@ -416,3 +416,50 @@ body:has(#game-board) #stop-btn {
   }
 }
 
+/* ===================
+   AUTO-FIT MEMORY BOARD TO SCREEN
+   ===================
+*/
+
+body:has(#game-board) {
+   height: 100vh;
+   height: 100dvh;
+   display; flex;
+   flex-direction: column;
+   box-sizing: border-box;
+}
+
+body:has(#game-board) #header {
+   flex-shrink: 0;
+   padding: 8px 16px;
+}
+
+body:has(#game-board) #stop-btn {
+   width: 60px;
+   height: 60px;
+   flex-shrink: 0;
+}
+
+#game-board {
+   flex: 1;
+   min-height: 0;
+   width: 96vw;
+   max-width: 1100px;
+   margin: 6px auto 12px;
+   gap: 6px;
+   grid-auto-rows: minmax(0, 1fr);
+}
+
+#game-board .card {
+   aspect-ratio: auto;
+   width: 100%;
+   height: 100%,
+   min-height: 0;
+   min-width: 0;
+}
+
+#game-board .card-front,
+#game-board .card-back {
+   object-fit: contain;
+   padding: 3px;
+}
