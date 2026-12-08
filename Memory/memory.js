@@ -340,17 +340,15 @@ document.addEventListener("DOMContentLoaded", () => {
     front.className = "card-front";
     front.alt = "";
 
-    if (tile.type === "sign") {
+if (tile.type === "sign") {
+    const signFile = topic === "colours"
+        ? `sign-${tile.word}.png`
+        : `${tile.word}-sign.png`;
 
-      front.src =
-        `../MatchingGame/assets/${topic}/signs/${tile.word}-sign.png`;
-
-    } else {
-
-      front.src =
-        `../MatchingGame/assets/${topic}/clipart/${tile.word}.png`;
-
-    }
+    front.src = `../MatchingGame/assets/${topic}/signs/${signFile}`;
+} else {
+    front.src = `../MatchingGame/assets/${topic}/clipart/${tile.word}.png`;
+}
 
     const back = document.createElement("img");
 
