@@ -152,7 +152,7 @@ document.addEventListener("DOMContentLoaded", () => {
     front.className = "card-front";
 
     if (tile.type === "sign") {
-      front.src = `../MatchingGame/assets/${topic}/signs/sign-${tile.word}.png`;
+      front.src = `../MatchingGame/assets/${topic}/signs/${tile.word}-sign.png`;
     } else {
       front.src = `../MatchingGame/assets/${topic}/clipart/${tile.word}.png`;
     }
