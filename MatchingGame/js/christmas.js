@@ -54,6 +54,7 @@ document.addEventListener("DOMContentLoaded", function () {
   let currentPageWords = [];     // 9 words on grid
   let correctMatches = 0;        // correct slots this page
   let gameEnded = false;
+  let leavingGame = false;
   let startTime = Date.now();
   let elapsedTime = 0;
   let timerInterval = null;
@@ -123,6 +124,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // ----------------------------
   function saveProgress() {
     // only save if there is meaningful progress
+    if (leavingGame) return;
     const hasProgress = currentLevel > 0 || currentPage > 0 ||
       levelAttempts.some(l => l.correct.size > 0 || l.incorrect.length > 0) || gameEnded;
     if (!hasProgress) return;
@@ -728,6 +730,8 @@ finishImg.style.cursor = "pointer";
 finishImg.addEventListener("click", async () => {
  if (pendingSubmission) return;
  if (!(await submitGoogleForm())) return;
+  leavingGame = true;
+  pauseTimer();
   clearProgress(); // keep student name/class
   window.location.href = "../index.html";
 });
@@ -805,6 +809,8 @@ buttons.appendChild(finishImg);
       // Submit final, clear save (keeping student info), show clap and go to hub
     if (pendingSubmission) return;
     if (!(await submitGoogleForm())) return;
+      leavingGame = true;
+      pauseTimer();
       clearProgress(false);
       // show clap GIF briefly
       const big = document.createElement("img");
