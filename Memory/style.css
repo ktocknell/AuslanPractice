@@ -421,31 +421,19 @@ body:has(#game-board) #stop-btn {
    ===================
 */
 
-body:has(#game-board) {
-   height: 100vh;
-   height: 100dvh;
-   display; flex;
-   flex-direction: column;
-   box-sizing: border-box;
-}
-
 body:has(#game-board) #header {
-   flex-shrink: 0;
-   padding: 8px 16px;
+   padding: 6px 16px;
 }
 
 body:has(#game-board) #stop-btn {
-   width: 60px;
-   height: 60px;
-   flex-shrink: 0;
+   width: 55px;
+   height: 55px;
 }
 
 #game-board {
-   flex: 1;
-   min-height: 0;
-   width: 96vw;
-   max-width: 1100px;
-   margin: 6px auto 12px;
+   width: 95vw;
+   max-width: 1000px;
+   margin: 6px auto;
    gap: 6px;
    grid-auto-rows: minmax(0, 1fr);
 }
@@ -453,8 +441,7 @@ body:has(#game-board) #stop-btn {
 #game-board .card {
    aspect-ratio: auto;
    width: 100%;
-   height: 100%,
-   min-height: 0;
+   height: min(19vh, 190px),
    min-width: 0;
 }
 
