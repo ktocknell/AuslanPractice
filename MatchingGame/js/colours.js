@@ -245,7 +245,18 @@ document.addEventListener("DOMContentLoaded", function () {
       img.draggable=true;
       img.dataset.letter=colour;
 
-      img.src=`assets/colours/clipart/${colour}.png`;
+const matchingSlot = gameBoard.querySelector(
+  `.slot[data-letter="${colour}"]`
+);
+
+const slotShowsSign = matchingSlot
+  ? matchingSlot.style.backgroundImage.includes("sign-")
+  : type === "imageToSign" ||
+    (type === "mixed" && Math.random() < 0.5);
+
+img.src = slotShowsSign
+  ? `assets/colours/clipart/${colour}.png`
+  : `assets/colours/signs/sign-${colour}.png`;
 
       img.addEventListener("dragstart",e=>{
         e.dataTransfer.setData("text/plain",colour);
