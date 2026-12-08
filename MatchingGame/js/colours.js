@@ -1,26 +1,46 @@
+
 document.addEventListener("DOMContentLoaded", function () {
 
-  // ==== STUDENT INFO ====
+  // ==========================================
+  // STUDENT INFORMATION
+  // ==========================================
+
   const studentName = localStorage.getItem("studentName") || "";
   const studentClass = localStorage.getItem("studentClass") || "";
-  if (!studentName || !studentClass) return window.location.href = "../index.html";
 
-  document.getElementById("student-info").innerText = `${studentName} (${studentClass})`;
+  if (!studentName || !studentClass) {
+    window.location.href = "../index.html";
+    return;
+  }
 
-  // ==== ELEMENTS ====
+  document.getElementById("student-info").innerText =
+    `${studentName} (${studentClass})`;
+
+  // ==========================================
+  // ELEMENTS
+  // ==========================================
+
   const gameBoard = document.getElementById("gameBoard");
   const leftSigns = document.getElementById("leftSigns");
   const rightSigns = document.getElementById("rightSigns");
   const levelTitle = document.getElementById("levelTitle");
   const modal = document.getElementById("end-modal");
+
   const againBtn = document.getElementById("again-btn");
   const continueBtn = document.getElementById("continue-btn");
   const finishBtn = document.getElementById("finish-btn");
   const stopBtn = document.getElementById("stop-btn");
   const scoreDisplay = document.getElementById("score-display");
 
-  // ==== DATA ====
-  const allColours = ["red","blue","green","yellow","orange","purple","pink","brown","black","white"];
+  // ==========================================
+  // VOCABULARY AND LEVELS
+  // ==========================================
+
+  const allColours = [
+    "red", "blue", "green", "yellow", "orange",
+    "purple", "pink", "brown", "black", "white"
+  ];
+
   const pagesPerLevel = 2;
 
   const levels = [
@@ -32,332 +52,942 @@ document.addEventListener("DOMContentLoaded", function () {
     { type: "mixed", decoys: 5 }
   ];
 
-  const formEntryIDs = {
-    correct: [
-      "entry.1897227570","entry.1116300030","entry.187975538",
-      "entry.1880514176","entry.497882042","entry.1591755601"
-    ],
-    incorrect: [
-      "entry.1249394203","entry.1551220511","entry.903633326",
-      "entry.856597282","entry.552536101","entry.922308538"
-    ]
-  };
+  const SAVE_KEY = "coloursSavedProgress_v2";
 
-  // ==== STATE ====
+  // ==========================================
+  // GAME STATE
+  // ==========================================
+
   let currentLevel = 0;
   let currentPage = 0;
   let currentColours = [];
   let correctThisPage = 0;
-  let startTime = Date.now();
+
   let gamePaused = false;
   let gameEnded = false;
+  let transitioning = false;
+  let leavingGame = false;
 
-  let levelAttempts = Array(levels.length)
-    .fill(null)
-    .map(() => ({ correct: new Set(), incorrect: [] }));
+  let submitted = false;
+  let pendingSubmission = null;
+  let pageTimeout = null;
+  let feedbackTimeout = null;
 
-  // ==== FEEDBACK ====
+  let attemptId = "colours-" + crypto.randomUUID();
+
+  let startTime = Date.now();
+  let elapsedTime = 0;
+
+  let levelAttempts = createEmptyAttempts();
+
+  function createEmptyAttempts() {
+    return levels.map(() => ({
+      correct: new Set(),
+      incorrect: []
+    }));
+  }
+
+  // ==========================================
+  // SUBMISSION STATUS
+  // ==========================================
+
+  const submissionStatus = document.createElement("p");
+
+  submissionStatus.id = "submission-status";
+  submissionStatus.style.fontFamily = "sans-serif";
+  submissionStatus.style.fontSize = "15px";
+  submissionStatus.setAttribute("aria-live", "polite");
+
+  const modalContent =
+    document.getElementById("end-modal-content") || modal;
+
+  modalContent.appendChild(submissionStatus);
+
+  function setSubmitting(value) {
+
+    [againBtn, finishBtn, continueBtn, stopBtn].forEach(btn => {
+      btn.disabled = value;
+      btn.style.pointerEvents = value ? "none" : "";
+      btn.style.opacity = value ? "0.5" : "";
+    });
+
+  }
+
+  // ==========================================
+  // SHUFFLE
+  // ==========================================
+
+  function shuffle(array) {
+
+    const result = [...array];
+
+    for (let i = result.length - 1; i > 0; i--) {
+
+      const j = Math.floor(Math.random() * (i + 1));
+
+      [result[i], result[j]] = [result[j], result[i]];
+
+    }
+
+    return result;
+
+  }
+
+  // ==========================================
+  // IMAGE FILENAMES
+  // ==========================================
+
+  function imagePath(colour, isSign) {
+
+    return isSign
+      ? `assets/colours/signs/sign-${colour}.png`
+      : `assets/colours/clipart/${colour}.png`;
+
+  }
+
+  // ==========================================
+  // TIMER
+  // ==========================================
+
+  function getElapsedTime() {
+
+    const runningTime = startTime === null
+      ? 0
+      : Date.now() - startTime;
+
+    return Math.floor((elapsedTime + runningTime) / 1000);
+
+  }
+
+  function pauseTimer() {
+
+    if (startTime !== null) {
+
+      elapsedTime += Date.now() - startTime;
+      startTime = null;
+
+    }
+
+  }
+
+  function resumeTimer() {
+
+    if (startTime === null) {
+      startTime = Date.now();
+    }
+
+  }
+
+  // ==========================================
+  // FEEDBACK
+  // ==========================================
+
   const feedbackImage = document.createElement("img");
-  Object.assign(feedbackImage.style,{
-    position:"fixed",top:"50%",left:"50%",
-    transform:"translate(-50%,-50%)",
-    width:"200px",display:"none",zIndex:"1000"
+
+  Object.assign(feedbackImage.style, {
+    position: "fixed",
+    top: "50%",
+    left: "50%",
+    transform: "translate(-50%, -50%)",
+    width: "200px",
+    display: "none",
+    zIndex: "1000",
+    pointerEvents: "none"
   });
+
   document.body.appendChild(feedbackImage);
 
-  const showFeedback = correct => {
-    feedbackImage.src = correct ? "assets/correct.png" : "assets/wrong.png";
+  function showFeedback(correct) {
+
+    clearTimeout(feedbackTimeout);
+
+    feedbackImage.src = correct
+      ? "assets/correct.png"
+      : "assets/wrong.png";
+
     feedbackImage.style.display = "block";
-    setTimeout(()=>feedbackImage.style.display="none",800);
-  };
 
-  const updateScore = () => {
-    const totalCorrect = levelAttempts.reduce((s,l)=>s+l.correct.size,0);
-    const totalIncorrect = levelAttempts.reduce((s,l)=>s+l.incorrect.length,0);
-    const percent = totalCorrect+totalIncorrect>0
-      ? Math.round(totalCorrect/(totalCorrect+totalIncorrect)*100)
+    feedbackTimeout = setTimeout(() => {
+      feedbackImage.style.display = "none";
+    }, 800);
+
+  }
+
+  // ==========================================
+  // SCORE
+  // ==========================================
+
+  function getTotalCorrect() {
+
+    return levelAttempts.reduce(
+      (total, level) => total + level.correct.size, 0
+    );
+
+  }
+
+  function getTotalIncorrect() {
+
+    return levelAttempts.reduce(
+      (total, level) => total + level.incorrect.length, 0
+    );
+
+  }
+
+  function updateScore() {
+
+    const correct = getTotalCorrect();
+    const incorrect = getTotalIncorrect();
+
+    const percent = correct + incorrect > 0
+      ? Math.round(correct / (correct + incorrect) * 100)
       : 0;
+
     scoreDisplay.innerText = `Score: ${percent}%`;
+
     return percent;
-  };
 
-  // ==== SAVE / LOAD ====
-  const saveProgress = () => {
-    localStorage.setItem("coloursSavedProgress", JSON.stringify({
-      currentLevel,currentPage,currentColours,
-      levelAttempts: levelAttempts.map(l=>({
-        correct:Array.from(l.correct),
-        incorrect:l.incorrect
-      })),
-      startTime
-    }));
-  };
+  }
 
-  const loadProgress = () => {
-    const data = JSON.parse(localStorage.getItem("coloursSavedProgress"));
-    if(!data) return;
+  // ==========================================
+  // SAVE PROGRESS
+  // ==========================================
 
-    currentLevel = data.currentLevel;
-    currentPage = data.currentPage;
-    currentColours = data.currentColours;
-    startTime = data.startTime;
+  function saveProgress() {
 
-    data.levelAttempts.forEach((lvl,i)=>{
-      levelAttempts[i].correct = new Set(lvl.correct);
-      levelAttempts[i].incorrect = lvl.incorrect;
-    });
-  };
+    if (leavingGame || submitted) return;
 
-  const clearProgress = () => localStorage.removeItem("coloursSavedProgress");
+    const data = {
 
-  const shuffle = arr => arr.sort(()=>Math.random()-0.5);
+      studentName,
+      studentClass,
+      currentLevel,
+      currentPage,
+      currentColours,
+      attemptId,
+      gameEnded,
 
-  // ==== DROP ====
-  const drop = e => {
-    if(gamePaused) return;
+      elapsedTime:
+        elapsedTime +
+        (startTime === null ? 0 : Date.now() - startTime),
+
+      levelAttempts: levelAttempts.map(level => ({
+        correct: Array.from(level.correct),
+        incorrect: level.incorrect
+      }))
+
+    };
+
+    try {
+
+      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+
+    } catch (error) {
+
+      console.warn("Could not save progress:", error);
+
+    }
+
+  }
+
+  function loadProgress() {
+
+    try {
+
+      const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+
+      if (!data) return false;
+
+      if (
+        data.studentName !== studentName ||
+        data.studentClass !== studentClass
+      ) return false;
+
+      if (
+        !Number.isInteger(data.currentLevel) ||
+        data.currentLevel < 0 ||
+        data.currentLevel > levels.length ||
+        !Number.isInteger(data.currentPage) ||
+        data.currentPage < 0 ||
+        data.currentPage >= pagesPerLevel
+      ) return false;
+
+      if (data.currentLevel < levels.length &&
+          data.currentColours.length &&
+          (!Array.isArray(data.currentColours[data.currentPage]) ||
+           data.currentColours[data.currentPage].length !== 5)) {
+        return false;
+      }
+
+      const restoredAttempts = createEmptyAttempts();
+
+      data.levelAttempts.forEach((level, i) => {
+
+        if (!restoredAttempts[i]) return;
+
+        restoredAttempts[i].correct = new Set(level.correct);
+        restoredAttempts[i].incorrect = level.incorrect || [];
+
+      });
+
+      currentLevel = data.currentLevel;
+      currentPage = data.currentPage;
+      currentColours = data.currentColours || [];
+      attemptId = data.attemptId || attemptId;
+      elapsedTime = Math.max(0, Number(data.elapsedTime) || 0);
+      gameEnded = data.gameEnded === true;
+
+      levelAttempts = restoredAttempts;
+
+      return true;
+
+    } catch (error) {
+
+      console.warn("Could not restore progress:", error);
+
+      return false;
+
+    }
+
+  }
+
+  function clearProgress() {
+
+    localStorage.removeItem(SAVE_KEY);
+
+  }
+
+  // ==========================================
+  // DISPLAY CORRECT MATCH
+  // ==========================================
+
+  function displayMatchedSlot(slot, colour) {
+
+    slot.dataset.matched = "true";
+    slot.innerHTML = "";
+
+    const overlay = document.createElement("img");
+
+    overlay.src = imagePath(
+      colour,
+      slot.dataset.isSign !== "true"
+    );
+
+    overlay.className = "overlay";
+    overlay.draggable = false;
+    overlay.style.pointerEvents = "none";
+
+    slot.appendChild(overlay);
+
+  }
+
+  // ==========================================
+  // DRAG AND DROP
+  // ==========================================
+
+  function drop(e) {
+
     e.preventDefault();
 
-    const colour = e.dataTransfer ? e.dataTransfer.getData("text/plain") : e.colour;
+    if (gamePaused || gameEnded || transitioning) return;
+
+    const colour = e.dataTransfer
+      ? e.dataTransfer.getData("text/plain")
+      : e.colour;
+
     const target = e.currentTarget;
 
-    if(colour === target.dataset.letter){
+    if (!allColours.includes(colour)) return;
+    if (target.dataset.matched === "true") return;
 
-      if(!levelAttempts[currentLevel].correct.has(colour)){
-        levelAttempts[currentLevel].correct.add(colour);
-        correctThisPage++;
+    if (colour === target.dataset.letter) {
 
-        target.innerHTML="";
-        const overlay=document.createElement("img");
-        overlay.src = target.style.backgroundImage.includes("sign-")
-          ? `assets/colours/clipart/${colour}.png`
-          : `assets/colours/signs/sign-${colour}.png`;
-        overlay.className="overlay";
-        target.appendChild(overlay);
+      levelAttempts[currentLevel].correct.add(colour);
+      correctThisPage++;
 
-        document.querySelectorAll(`img[data-letter='${colour}']`).forEach(el=>el.remove());
+      displayMatchedSlot(target, colour);
 
-        showFeedback(true);
-        updateScore();
+      document.querySelectorAll(
+        `img.draggable[data-letter="${colour}"]`
+      ).forEach(img => {
+        img.remove();
+      });
 
-        if(correctThisPage >= document.querySelectorAll(".slot").length){
-          correctThisPage=0;
-          currentPage++;
+      showFeedback(true);
+      updateScore();
 
-          if(currentPage < pagesPerLevel){
-            saveProgress();
-            setTimeout(loadPage,800);
-          } else {
-            currentLevel++;
-            currentPage=0;
+      if (correctThisPage >= gameBoard.children.length) {
 
-            if(currentLevel >= levels.length){
-              showEndModal(true);
-              submitGoogleForm(); // ✅ FIX: auto submit
-            } else {
-              saveProgress();
-              setTimeout(loadPage,800);
-            }
-          }
-        }
+        advancePage();
+
+      } else {
+
+        saveProgress();
+
       }
 
     } else {
+
       levelAttempts[currentLevel].incorrect.push(colour);
+
       showFeedback(false);
+      updateScore();
+      saveProgress();
+
     }
-  };
 
-  // ==== TOUCH ====
-  const touchStart = e => {
-    if(gamePaused) return;
+  }
 
-    const target = e.target;
+  // ==========================================
+  // TOUCH SCREEN SUPPORT
+  // ==========================================
+
+  function touchStart(e) {
+
+    if (gamePaused || gameEnded || transitioning) return;
+
+    e.preventDefault();
+
+    const target = e.currentTarget;
     const colour = target.dataset.letter;
 
     const clone = target.cloneNode(true);
-    Object.assign(clone.style,{
-      position:"absolute",pointerEvents:"none",
-      opacity:"0.7",zIndex:"10000"
+    const bounds = target.getBoundingClientRect();
+
+    Object.assign(clone.style, {
+      position: "fixed",
+      pointerEvents: "none",
+      opacity: "0.8",
+      zIndex: "10000",
+      width: `${bounds.width}px`,
+      height: `${bounds.height}px`
     });
 
     document.body.appendChild(clone);
 
-    const move = t=>{
-      clone.style.left=`${t.clientX-clone.width/2}px`;
-      clone.style.top=`${t.clientY-clone.height/2}px`;
-    };
+    function move(touch) {
+
+      clone.style.left =
+        `${touch.clientX - bounds.width / 2}px`;
+
+      clone.style.top =
+        `${touch.clientY - bounds.height / 2}px`;
+
+    }
 
     move(e.touches[0]);
 
-    const moveHandler = ev=>move(ev.touches[0]);
-    const endHandler = ev=>{
-      const touch=ev.changedTouches[0];
-      const el=document.elementFromPoint(touch.clientX,touch.clientY);
-      if(el && el.classList.contains("slot")){
-        drop({preventDefault:()=>{},currentTarget:el,colour});
-      }
-      document.removeEventListener("touchmove",moveHandler);
-      document.removeEventListener("touchend",endHandler);
-      clone.remove();
-    };
+    function moveHandler(ev) {
 
-    document.addEventListener("touchmove",moveHandler,{passive:false});
-    document.addEventListener("touchend",endHandler,{passive:false});
-  };
+      ev.preventDefault();
+      move(ev.touches[0]);
 
-  // ==== LOAD PAGE ====
-  function loadPage(){
-    const {type,decoys}=levels[currentLevel];
-
-    gameBoard.innerHTML="";
-    leftSigns.innerHTML="";
-    rightSigns.innerHTML="";
-
-    levelTitle.innerText=`Level ${currentLevel+1}`;
-
-    if(currentPage===0 && currentColours.length===0){
-      const shuffled=shuffle([...allColours]);
-      currentColours=[];
-      for(let i=0;i<pagesPerLevel;i++){
-        currentColours.push(shuffle(shuffled.slice(i*5,(i+1)*5)));
-      }
     }
 
-    const pageColours=currentColours[currentPage];
+    function cleanup() {
 
-    pageColours.forEach(colour=>{
-      const slot=document.createElement("div");
-      slot.className="slot";
-      slot.dataset.letter=colour;
+      document.removeEventListener("touchmove", moveHandler);
+      document.removeEventListener("touchend", endHandler);
+      document.removeEventListener("touchcancel", cleanup);
 
-      const showSign = type==="imageToSign" || (type==="mixed" && Math.random()<0.5);
-      slot.style.backgroundImage=`url('assets/colours/${showSign?`signs/sign-${colour}.png`:`clipart/${colour}.png`}')`;
+      clone.remove();
 
-      gameBoard.appendChild(slot);
-    });
+    }
 
-    const decoysList = shuffle(allColours.filter(c=>!pageColours.includes(c))).slice(0,decoys);
-    const draggable = shuffle([...pageColours,...decoysList]);
+    function endHandler(ev) {
 
-    draggable.forEach((colour,i)=>{
-      const img=document.createElement("img");
-      img.className="draggable";
-      img.draggable=true;
-      img.dataset.letter=colour;
+      const touch = ev.changedTouches[0];
 
-const matchingSlot = gameBoard.querySelector(
-  `.slot[data-letter="${colour}"]`
-);
+      const element = document.elementFromPoint(
+        touch.clientX,
+        touch.clientY
+      );
 
-const slotShowsSign = matchingSlot
-  ? matchingSlot.style.backgroundImage.includes("sign-")
-  : type === "imageToSign" ||
-    (type === "mixed" && Math.random() < 0.5);
+      const slot = element?.closest(".slot");
 
-img.src = slotShowsSign
-  ? `assets/colours/clipart/${colour}.png`
-  : `assets/colours/signs/sign-${colour}.png`;
+      if (slot) {
 
-      img.addEventListener("dragstart",e=>{
-        e.dataTransfer.setData("text/plain",colour);
+        drop({
+          preventDefault: () => {},
+          currentTarget: slot,
+          colour
+        });
+
+      }
+
+      cleanup();
+
+    }
+
+    document.addEventListener(
+      "touchmove", moveHandler, { passive: false }
+    );
+
+    document.addEventListener("touchend", endHandler);
+    document.addEventListener("touchcancel", cleanup);
+
+  }
+
+  // ==========================================
+  // LOAD PAGE
+  // ==========================================
+
+  function loadPage() {
+
+    if (gameEnded || currentLevel >= levels.length) return;
+
+    transitioning = false;
+
+    const { type, decoys } = levels[currentLevel];
+
+    gameBoard.innerHTML = "";
+    leftSigns.innerHTML = "";
+    rightSigns.innerHTML = "";
+
+    levelTitle.innerText =
+      `Level ${currentLevel + 1} - Page ${currentPage + 1}`;
+
+    // Select all ten colours across two pages.
+
+    if (currentColours.length === 0) {
+
+      const shuffled = shuffle(allColours);
+
+      currentColours = [
+        shuffled.slice(0, 5),
+        shuffled.slice(5, 10)
+      ];
+
+    }
+
+    const pageColours = currentColours[currentPage];
+
+    correctThisPage = 0;
+
+    // Build the centre board.
+
+    pageColours.forEach(colour => {
+
+      const slot = document.createElement("div");
+
+      slot.className = "slot";
+      slot.dataset.letter = colour;
+
+      const showSign =
+        type === "imageToSign" ||
+        (type === "mixed" && Math.random() < 0.5);
+
+      slot.dataset.isSign = String(showSign);
+
+      slot.style.backgroundImage =
+        `url('${imagePath(colour, showSign)}')`;
+
+      slot.style.backgroundSize = "contain";
+      slot.style.backgroundPosition = "center";
+      slot.style.backgroundRepeat = "no-repeat";
+
+      slot.addEventListener("dragover", e => {
+        e.preventDefault();
       });
 
-      img.addEventListener("touchstart",touchStart);
+      slot.addEventListener("drop", drop);
 
-      const wrap=document.createElement("div");
-      wrap.className="drag-wrapper";
-      wrap.appendChild(img);
+      gameBoard.appendChild(slot);
 
-      (i<draggable.length/2?leftSigns:rightSigns).appendChild(wrap);
+      // Restore previously matched colours.
+
+      if (levelAttempts[currentLevel].correct.has(colour)) {
+
+        displayMatchedSlot(slot, colour);
+        correctThisPage++;
+
+      }
+
     });
 
-    correctThisPage=0;
+    // Build the draggable cards and distractors.
 
-    document.querySelectorAll(".slot").forEach(slot=>{
-      slot.addEventListener("dragover",e=>e.preventDefault());
-      slot.addEventListener("drop",drop);
+    const decoysList = shuffle(
+      allColours.filter(colour => !pageColours.includes(colour))
+    ).slice(0, decoys);
+
+    const remainingColours = pageColours.filter(
+      colour => !levelAttempts[currentLevel].correct.has(colour)
+    );
+
+    const draggable = shuffle([
+      ...remainingColours,
+      ...decoysList
+    ]);
+
+    draggable.forEach((colour, i) => {
+
+      const img = document.createElement("img");
+
+      img.className = "draggable";
+      img.draggable = true;
+      img.dataset.letter = colour;
+
+      const matchingSlot = gameBoard.querySelector(
+        `.slot[data-letter="${colour}"]`
+      );
+
+      const slotShowsSign = matchingSlot
+        ? matchingSlot.dataset.isSign === "true"
+        : type === "imageToSign" ||
+          (type === "mixed" && Math.random() < 0.5);
+
+      // Always show the opposite image to its matching slot.
+
+      img.src = imagePath(colour, !slotShowsSign);
+
+      img.addEventListener("dragstart", e => {
+
+        if (gamePaused || gameEnded || transitioning) {
+          e.preventDefault();
+          return;
+        }
+
+        e.dataTransfer.setData("text/plain", colour);
+
+      });
+
+      img.addEventListener(
+        "touchstart", touchStart, { passive: false }
+      );
+
+      const wrap = document.createElement("div");
+
+      wrap.className = "drag-wrapper";
+      wrap.appendChild(img);
+
+      const side = i < Math.ceil(draggable.length / 2)
+        ? leftSigns
+        : rightSigns;
+
+      side.appendChild(wrap);
+
     });
 
     updateScore();
-  }
 
-  // ==== MODAL ====
-  function showEndModal(isFinished=false){
-    gamePaused=true;
-    modal.style.display="flex";
-    continueBtn.style.display = isFinished ? "none" : "inline-block";
-  }
-
-  // ==== FORM SUBMIT ====
-  function submitGoogleForm(){
-    if(gameEnded) return;
-    gameEnded=true;
-
-    const percent = updateScore();
-    const seconds=Math.floor((Date.now()-startTime)/1000);
-    const formattedTime=`${Math.floor(seconds/60)} mins ${seconds%60} sec`;
-
-    const currentPosition = `Level ${currentLevel+1} Page ${currentPage+1}`;
-
-    if(!document.querySelector("iframe[name='hidden_iframe']")){
-      const iframe=document.createElement("iframe");
-      iframe.name="hidden_iframe";
-      iframe.style.display="none";
-      document.body.appendChild(iframe);
+    if (correctThisPage >= pageColours.length) {
+      advancePage();
+    } else {
+      saveProgress();
     }
 
-    const form=document.createElement("form");
-    form.method="POST";
-    form.action="https://docs.google.com/forms/d/e/1FAIpQLSelMV1jAUSR2aiKKvbOHj6st2_JWMH-6LA9D9FWiAdNVQd1wQ/formResponse";
-    form.target="hidden_iframe";
-    form.style.display="none";
-
-    const entries={
-      "entry.1387461004":studentName,
-      "entry.1309291707":studentClass,
-      "entry.477642881":"Colours",
-      "entry.1374858042":formattedTime,
-      "entry.1996137354":`${percent}%`,
-      "entry.750436458":currentPosition
-    };
-
-    for(let i=0;i<levels.length;i++){
-      entries[formEntryIDs.correct[i]] =
-        Array.from(levelAttempts[i].correct).join(",");
-
-      entries[formEntryIDs.incorrect[i]] =
-        levelAttempts[i].incorrect.join(",");
-    }
-
-    for(const key in entries){
-      const input=document.createElement("input");
-      input.type="hidden";
-      input.name=key;
-      input.value=entries[key];
-      form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-    form.submit();
   }
 
-  // ==== BUTTONS ====
-  stopBtn.onclick = ()=>showEndModal(false);
-  continueBtn.onclick = ()=>{
-    modal.style.display="none";
-    gamePaused=false;
+  // ==========================================
+  // ADVANCE PAGE AND LEVEL
+  // ==========================================
+
+  function advancePage() {
+
+    transitioning = true;
+
+    currentPage++;
+
+    if (currentPage >= pagesPerLevel) {
+
+      currentLevel++;
+      currentPage = 0;
+
+      // Reshuffle colours for every new level.
+
+      currentColours = [];
+
+    }
+
+    if (currentLevel >= levels.length) {
+
+      completeGame();
+      return;
+
+    }
+
+    saveProgress();
+
+    clearTimeout(pageTimeout);
+
+    pageTimeout = setTimeout(() => {
+
+      if (!gamePaused && !gameEnded) {
+        loadPage();
+      }
+
+    }, 800);
+
+  }
+
+  // ==========================================
+  // SHARED RESULTS SUBMISSION
+  // ==========================================
+
+  async function submitResults() {
+
+    if (submitted) return true;
+
+    if (pendingSubmission) return pendingSubmission;
+
+    const correct = getTotalCorrect();
+    const incorrect = getTotalIncorrect();
+
+    // Do not submit an untouched game.
+
+    if (correct + incorrect === 0) return true;
+
+    setSubmitting(true);
+
+    submissionStatus.innerText = "Saving results...";
+
+    pendingSubmission = (async () => {
+
+      try {
+
+        await window.AuslanSubmission.submit({
+
+          attemptId: attemptId,
+
+          studentName: studentName,
+          studentClass: studentClass,
+
+          game: "Matching",
+          topic: "Colours",
+
+          score: updateScore(),
+
+          correct: correct,
+          incorrect: incorrect,
+
+          elapsedSeconds: getElapsedTime(),
+
+          highestLevel: Math.min(
+            currentLevel + 1,
+            levels.length
+          ),
+
+          status: gameEnded
+            ? "Completed"
+            : "Partial",
+
+          details: levelAttempts.map((level, i) => ({
+            level: i + 1,
+            correct: Array.from(level.correct).sort(),
+            incorrect: [...level.incorrect]
+          }))
+
+        });
+
+        submitted = true;
+
+        clearProgress();
+
+        submissionStatus.innerText = "Results saved ✓";
+
+        return true;
+
+      } catch (error) {
+
+        console.error("Submission failed:", error);
+
+        submissionStatus.innerText =
+          "Results could not be confirmed. Please try Finish or Again.";
+
+        return false;
+
+      }
+
+    })();
+
+    try {
+
+      return await pendingSubmission;
+
+    } finally {
+
+      pendingSubmission = null;
+      setSubmitting(false);
+
+    }
+
+  }
+
+  // ==========================================
+  // END MENU
+  // ==========================================
+
+  function showEndModal(isFinished = false) {
+
+    gamePaused = true;
+
+    pauseTimer();
+
+    modal.style.display = "flex";
+
+    continueBtn.style.display = isFinished
+      ? "none"
+      : "inline-block";
+
+    const finalScore =
+      document.getElementById("final-score");
+
+    if (finalScore) {
+
+      finalScore.innerText =
+        `Score: ${updateScore()}% | ` +
+        `Time: ${getElapsedTime()}s`;
+
+    }
+
+    if (!submitted) {
+      submissionStatus.innerText = "";
+    }
+
+  }
+
+  // ==========================================
+  // AUTOMATIC COMPLETION
+  // ==========================================
+
+  async function completeGame() {
+
+    gameEnded = true;
+    gamePaused = true;
+
+    clearTimeout(pageTimeout);
+
+    pauseTimer();
+
+    saveProgress();
+
+    showEndModal(true);
+
+    await submitResults();
+
+  }
+
+  // ==========================================
+  // STOP BUTTON
+  // ==========================================
+
+  stopBtn.onclick = () => {
+
+    if (pendingSubmission) return;
+
+    showEndModal(gameEnded);
+
+    saveProgress();
+
   };
 
-  finishBtn.onclick = ()=>{
-    submitGoogleForm();
+  // ==========================================
+  // CONTINUE BUTTON
+  // ==========================================
+
+  continueBtn.onclick = () => {
+
+    if (gameEnded || pendingSubmission || submitted) return;
+
+    modal.style.display = "none";
+
+    gamePaused = false;
+
+    resumeTimer();
+
+    if (transitioning) {
+
+      clearTimeout(pageTimeout);
+
+      loadPage();
+
+    }
+
+  };
+
+  // ==========================================
+  // FINISH BUTTON
+  // ==========================================
+
+  finishBtn.onclick = async () => {
+
+    if (pendingSubmission || leavingGame) return;
+
+    pauseTimer();
+
+    if (!(await submitResults())) return;
+
+    leavingGame = true;
+
+    clearTimeout(pageTimeout);
+
     clearProgress();
-    setTimeout(()=>window.location.href="../MatchingGame/hub.html",1000);
+
+    window.location.href = "hub.html";
+
   };
 
-  againBtn.onclick = ()=>location.reload();
+  // ==========================================
+  // AGAIN BUTTON
+  // ==========================================
 
-  // ==== INIT ====
-  if(localStorage.getItem("coloursSavedProgress")) loadProgress();
-  loadPage();
+  againBtn.onclick = async () => {
+
+    if (pendingSubmission || leavingGame) return;
+
+    pauseTimer();
+
+    if (!(await submitResults())) return;
+
+    clearTimeout(pageTimeout);
+    clearTimeout(feedbackTimeout);
+
+    clearProgress();
+
+    currentLevel = 0;
+    currentPage = 0;
+    currentColours = [];
+    correctThisPage = 0;
+
+    levelAttempts = createEmptyAttempts();
+
+    attemptId = "colours-" + crypto.randomUUID();
+
+    startTime = Date.now();
+    elapsedTime = 0;
+
+    gamePaused = false;
+    gameEnded = false;
+    transitioning = false;
+    submitted = false;
+
+    feedbackImage.style.display = "none";
+    submissionStatus.innerText = "";
+
+    modal.style.display = "none";
+
+    loadPage();
+
+  };
+
+  // ==========================================
+  // INITIALISE GAME
+  // ==========================================
+
+  loadProgress();
+
+  window.addEventListener("beforeunload", saveProgress);
+
+  if (gameEnded || currentLevel >= levels.length) {
+
+    startTime = null;
+
+    completeGame();
+
+  } else {
+
+    loadPage();
+
+  }
 
 });
