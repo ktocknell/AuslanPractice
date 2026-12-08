@@ -148,11 +148,9 @@ function checkGuess() {
     submitWordleResult(correctWord, guessesList);
     showEndModal(guessedCorrectly);
   } else {
-    setTimeout(() => {
       currentGuess = "";
       currentRow++;
       updateGrid();
-    }, 500);
   }
 }
 
@@ -189,8 +187,7 @@ document.getElementById("again-btn").onclick = async () => {
     location.reload();
   }
 };
-  document.getElementById("finish-btn").onclick = () => {
-    endModal.style.display = "none";
+  document.getElementById("finish-btn").onclick = async() => {
     finishButtonHandler();
   };
 }
@@ -406,8 +403,8 @@ function submitWordleResult(targetWord, guessesArray) {
     incorrect: guessesArray.length - (success ? 1 : 0),
     elapsedSeconds: Math.floor((Date.now() - wordleStartTime) / 1000),
     status: success || guessesArray.length >= maxAttempts
-      ? "completed"
-      : "finished",
+      ? "Completed"
+      : "Partial",
     highestLevel: 0,
     details: [
       {
